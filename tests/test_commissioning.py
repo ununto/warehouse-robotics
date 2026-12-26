@@ -20,6 +20,7 @@ import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -243,18 +244,57 @@ class CheckParamsTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
 
-    def test_malformed_entry_rejected(self):
-        bad = """
-parameters:
-  - name: "Bad Name!"
-    value: 1.0
-    unit: m
-"""
+    def test_parameters_not_list_rejected(self):
+        bad = "parameters: 5\n"
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "bad.yaml"
-            p.write_text(bad)
+            p.write_text(bad, encoding="utf-8")
             errors = check_params.check(p)
         self.assertTrue(errors)
+        self.assertIn("parameters must be a list", errors[0])
+
+    def test_parameters_entry_not_mapping_rejected(self):
+        bad = "parameters:\n  - text\n"
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad.yaml"
+            p.write_text(bad, encoding="utf-8")
+            errors = check_params.check(p)
+        self.assertTrue(errors)
+        self.assertIn("parameters[0]: must be a mapping", errors[0])
+
+    def test_parameters_not_list_rejected_without_jsonschema(self):
+        bad = "parameters: 5\n"
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad.yaml"
+            p.write_text(bad, encoding="utf-8")
+            with mock.patch(
+                "builtins.__import__",
+                side_effect=lambda name, *a, **k: (_ for _ in ()).throw(
+                    ImportError("no jsonschema")
+                )
+                if name == "jsonschema"
+                else __import__(name, *a, **k),
+            ):
+                errors = check_params.check(p)
+        self.assertTrue(errors)
+        self.assertIn("parameters must be a list", errors[0])
+
+    def test_parameters_entry_not_mapping_rejected_without_jsonschema(self):
+        bad = "parameters:\n  - text\n"
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad.yaml"
+            p.write_text(bad, encoding="utf-8")
+            with mock.patch(
+                "builtins.__import__",
+                side_effect=lambda name, *a, **k: (_ for _ in ()).throw(
+                    ImportError("no jsonschema")
+                )
+                if name == "jsonschema"
+                else __import__(name, *a, **k),
+            ):
+                errors = check_params.check(p)
+        self.assertTrue(errors)
+        self.assertIn("parameters[0]: must be a mapping", errors[0])
 
     def test_main_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as td:

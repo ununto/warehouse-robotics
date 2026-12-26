@@ -27,16 +27,31 @@ def check(path: Path) -> list[str]:
         doc = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         return [f"invalid YAML in {path}: {exc}"]
+
+    def _params_from_doc() -> tuple[list | None, str | None]:
+        if not isinstance(doc, dict):
+            return None, "top level must be a mapping with 'parameters' list"
+        params = doc.get("parameters")
+        if params is None:
+            return None, "top level must be a mapping with 'parameters' list"
+        if not isinstance(params, list):
+            return None, "parameters must be a list of mappings"
+        return params, None
+
     try:
         import jsonschema
     except ImportError:
         # fall back to a minimal structural check when jsonschema is absent
-        params = doc.get("parameters", []) if isinstance(doc, dict) else doc
-        if not isinstance(params, list):
-            return ["top level must be a mapping with 'parameters' list"]
+        params, err = _params_from_doc()
+        if err:
+            return [err]
+        assert params is not None
         required = {"name", "value", "unit", "source"}
         allowed = required | {"source_ref", "calibration_id", "applies_to", "notes"}
         for i, p in enumerate(params):
+            if not isinstance(p, dict):
+                errors.append(f"parameters[{i}]: must be a mapping")
+                continue
             missing = required - set(p)
             extra = set(p) - allowed
             if missing:
@@ -46,10 +61,14 @@ def check(path: Path) -> list[str]:
         return errors
 
     schema = yaml.safe_load(SCHEMA_PATH.read_text())
-    params = doc.get("parameters") if isinstance(doc, dict) else doc
-    if params is None:
-        return ["top level must be a mapping with 'parameters' list"]
+    params, err = _params_from_doc()
+    if err:
+        return [err]
+    assert params is not None
     for i, p in enumerate(params):
+        if not isinstance(p, dict):
+            errors.append(f"parameters[{i}]: must be a mapping")
+            continue
         for err in jsonschema.Draft202012Validator(schema).iter_errors(p):
             errors.append(f"parameters[{i}] ({p.get('name','?')}): {err.message}")
     return errors
