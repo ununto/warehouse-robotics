@@ -97,6 +97,23 @@ free_thresh: 0.25
     return pgm_path, yaml_path
 
 
-if __name__ == "__main__":
-    generate_map()
+def main(argv: list[str] | None = None) -> int:
+    import argparse
 
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="directory for the PGM and YAML map files (default: maps/)",
+    )
+    args = parser.parse_args(argv)
+    generate_map(out_dir=args.out_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
